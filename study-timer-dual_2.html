@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Study Timer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: transparent;
+    font-family: 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 20px;
+    min-height: 100vh;
+  }
+
+  .box {
+    background: rgba(0, 0, 0, 0.78);
+    border-radius: 16px;
+    padding: 20px 28px;
+    text-align: center;
+    width: 280px;
+    border: 1.5px solid rgba(255,255,255,0.1);
+  }
+
+  .title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.45);
+    margin-bottom: 8px;
+  }
+
+  .main-clock {
+    font-size: 58px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -2px;
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+
+  .main-label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.45);
+    margin-bottom: 14px;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 12px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+  }
+
+  .study-badge { background: #1D9E75; color: #fff; }
+  .break-badge { background: #EF9F27; color: #fff; }
+
+  .sub-clock {
+    font-size: 44px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .progress-bar {
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 1s linear;
+  }
+
+  .study-fill { background: #1D9E75; }
+  .break-fill { background: #EF9F27; }
+  .main-fill { background: #5DCAA5; }
+
+  .sub-label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.5);
+    margin-bottom: 12px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 7px;
+    justify-content: center;
+  }
+
+  button {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+
+  button:hover { opacity: 0.85; }
+
+  .btn-green { background: #1D9E75; color: #fff; }
+  .btn-amber { background: #EF9F27; color: #fff; }
+  .btn-reset { background: rgba(255,255,255,0.13); color: #fff; }
+
+  .session-info {
+    font-size: 10px;
+    color: rgba(255,255,255,0.3);
+    margin-top: 8px;
+  }
+
+  .divider {
+    width: 40px;
+    height: 2px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 99px;
+  }
+</style>
+</head>
+<body>
+
+<!-- MAIN 10 HOUR TIMER -->
+<div class="box">
+  <div class="title">Total Study Session</div>
+  <div class="main-clock" id="main-clock">10:00:00</div>
+  <div class="progress-bar">
+    <div class="progress-fill main-fill" id="main-progress" style="width:100%;"></div>
+  </div>
+  <div class="main-label" id="main-label">10 hour session</div>
+  <div class="controls">
+    <button class="btn-green" id="main-start-btn" onclick="toggleMain()">Start</button>
+    <button class="btn-reset" onclick="resetMain()">Reset</button>
+  </div>
+</div>
+
+<!-- SUBTIMER 90/10 POMODORO -->
+<div class="box">
+  <div class="title">Pomodoro Timer</div>
+  <div class="badge study-badge" id="sub-badge">Study</div>
+  <div class="sub-clock" id="sub-clock">90:00</div>
+  <div class="progress-bar">
+    <div class="progress-fill study-fill" id="sub-progress" style="width:100%;"></div>
+  </div>
+  <div class="sub-label" id="sub-label">Stay focused!</div>
+  <div class="controls">
+    <button class="btn-green" id="sub-start-btn" onclick="toggleSub()">Start</button>
+    <button class="btn-reset" onclick="resetSub()">Reset</button>
+  </div>
+  <div class="session-info" id="session-info">Session 1 — Study block (90 min)</div>
+</div>
+
+<script>
+  // MAIN TIMER — 10 hours
+  const MAIN_TOTAL = 10 * 60 * 60;
+  let mainCurrent = MAIN_TOTAL;
+  let mainRunning = false;
+  let mainInterval = null;
+
+  const mainClock = document.getElementById('main-clock');
+  const mainProgress = document.getElementById('main-progress');
+  const mainLabel = document.getElementById('main-label');
+  const mainStartBtn = document.getElementById('main-start-btn');
+
+  function fmtMain(s) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+  }
+
+  function updateMain() {
+    mainClock.textContent = fmtMain(mainCurrent);
+    const pct = (mainCurrent / MAIN_TOTAL) * 100;
+    mainProgress.style.width = pct + '%';
+    const hLeft = Math.floor(mainCurrent / 3600);
+    const mLeft = Math.floor((mainCurrent % 3600) / 60);
+    mainLabel.textContent = hLeft + 'h ' + mLeft + 'm remaining';
+  }
+
+  function toggleMain() {
+    if (!mainRunning) {
+      mainRunning = true;
+      mainStartBtn.textContent = 'Pause';
+      mainInterval = setInterval(() => {
+        if (mainCurrent <= 0) {
+          clearInterval(mainInterval);
+          mainRunning = false;
+          mainStartBtn.textContent = 'Done!';
+          mainLabel.textContent = 'Session complete!';
+        } else {
+          mainCurrent--;
+          updateMain();
+        }
+      }, 1000);
+    } else {
+      clearInterval(mainInterval);
+      mainRunning = false;
+      mainStartBtn.textContent = 'Start';
+    }
+  }
+
+  function resetMain() {
+    clearInterval(mainInterval);
+    mainRunning = false;
+    mainCurrent = MAIN_TOTAL;
+    mainStartBtn.textContent = 'Start';
+    updateMain();
+  }
+
+  // SUBTIMER — 90 min study / 10 min break
+  const STUDY = 90 * 60;
+  const BREAK = 10 * 60;
+  let subCurrent = STUDY;
+  let subTotal = STUDY;
+  let isStudy = true;
+  let subRunning = false;
+  let subInterval = null;
+  let session = 1;
+
+  const subClock = document.getElementById('sub-clock');
+  const subProgress = document.getElementById('sub-progress');
+  const subLabel = document.getElementById('sub-label');
+  const subBadge = document.getElementById('sub-badge');
+  const subStartBtn = document.getElementById('sub-start-btn');
+  const sessionInfo = document.getElementById('session-info');
+
+  function fmtSub(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+  }
+
+  function updateSub() {
+    subClock.textContent = fmtSub(subCurrent);
+    const pct = (subCurrent / subTotal) * 100;
+    subProgress.style.width = pct + '%';
+    if (isStudy) {
+      subBadge.textContent = 'Study';
+      subBadge.className = 'badge study-badge';
+      subProgress.className = 'progress-fill study-fill';
+      subLabel.textContent = 'Stay focused!';
+      sessionInfo.textContent = 'Session ' + session + ' — Study block (90 min)';
+    } else {
+      subBadge.textContent = 'Break';
+      subBadge.className = 'badge break-badge';
+      subProgress.className = 'progress-fill break-fill';
+      subLabel.textContent = 'Relax & chat with viewers!';
+      sessionInfo.textContent = 'Session ' + session + ' — Break (10 min)';
+    }
+  }
+
+  function toggleSub() {
+    if (!subRunning) {
+      subRunning = true;
+      subStartBtn.textContent = 'Pause';
+      subInterval = setInterval(() => {
+        if (subCurrent <= 0) {
+          clearInterval(subInterval);
+          subRunning = false;
+          subStartBtn.textContent = 'Start';
+          isStudy = !isStudy;
+          if (isStudy) session++;
+          subCurrent = isStudy ? STUDY : BREAK;
+          subTotal = subCurrent;
+          updateSub();
+        } else {
+          subCurrent--;
+          updateSub();
+        }
+      }, 1000);
+    } else {
+      clearInterval(subInterval);
+      subRunning = false;
+      subStartBtn.textContent = 'Start';
+    }
+  }
+
+  function resetSub() {
+    clearInterval(subInterval);
+    subRunning = false;
+    isStudy = true;
+    session = 1;
+    subCurrent = STUDY;
+    subTotal = STUDY;
+    subStartBtn.textContent = 'Start';
+    updateSub();
+  }
+
+  updateMain();
+  updateSub();
+</script>
+</body>
+</html>
